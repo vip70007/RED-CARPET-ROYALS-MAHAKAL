@@ -1,0 +1,264 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Red Carpet Royals – Powered by MAHAKAL</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: red;
+      font-family: 'Georgia', serif;
+      color: gold;
+      text-align: center;
+    }
+    h1 {
+      margin-top: 20px;
+      font-size: 2.5em;
+      text-shadow: 2px 2px 8px black;
+    }
+    .input-box {
+      margin: 20px auto;
+      padding: 20px;
+      background: rgba(0,0,0,0.7);
+      border: 2px solid gold;
+      border-radius: 12px;
+      width: 300px;
+    }
+    .input-box input, .input-box button {
+      padding: 10px;
+      font-size: 1em;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(4, 120px);
+      grid-gap: 20px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+    .card {
+      width: 120px;
+      height: 180px;
+      perspective: 1000px;
+      cursor: pointer;
+    }
+    .card .inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.6s;
+      transform-style: preserve-3d;
+    }
+    .card.flipped .inner {
+      transform: rotateY(180deg);
+    }
+    .front, .back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+    }
+    .front img, .back img {
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+    }
+    .front {
+      transform: rotateY(180deg);
+    }
+    .timer {
+      margin-top: 20px;
+      font-size: 1.5em;
+      color: gold;
+      text-shadow: 2px 2px 8px black;
+    }
+    .hidden { display:none; }
+    table {
+      margin: 20px auto;
+      border-collapse: collapse;
+      width: 80%;
+      color: black;
+      background: #fff;
+    }
+    table th, table td {
+      border: 1px solid #444;
+      padding: 10px;
+      text-align: center;
+    }
+    .admin-section {
+      margin-top: 30px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Red Carpet Royals – Powered by MAHAKAL</h1>
+
+  <div class="input-box" id="inputBox">
+    <input type="text" id="mobile" placeholder="Enter Mobile Number">
+    <br>
+    <button onclick="startGame()">Start</button>
+  </div>
+
+  <div class="cards hidden" id="gameArea"></div>
+  <div class="timer hidden" id="timer"></div>
+
+  <div class="admin-section">
+    <button onclick="adminLogin()">Admin Login</button>
+    <div id="historySection" class="hidden">
+      <h2>Client History</h2>
+      <table id="historyTable">
+        <tr><th>Mobile Number</th><th>Cards Opened</th></tr>
+      </table>
+      <button onclick="deleteHistory()">Delete History</button>
+    </div>
+  </div>
+
+  <script>
+    const suits = ['H','D','C','S'];
+    const ranks = ['J','Q','K'];
+    let cards = [];
+    let flipped = 0;
+    let lock = false;
+    let openedCards = [];
+
+    const mapping = {
+      "JH":"JH.png","QH":"QH.png","KH":"KH.png",
+      "JD":"JD.png","QD":"QD.png","KD":"KD.png",
+      "JC":"JC.png","QC":"QC.png","KC":"KC.png",
+      "JS":"JS.png","QS":"QS.png","KS":"KS.png"
+    };
+
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    function startGame(){
+      const mobile = document.getElementById("mobile").value;
+      if(!mobile){ alert("Please enter a mobile number"); return; }
+
+      // Check localStorage lock
+      const lockData = localStorage.getItem("lock_"+mobile);
+      if(lockData){
+        alert("This number is locked. Please wait for the countdown.");
+        showTimer(JSON.parse(lockData).expiry);
+        return;
+      }
+
+      document.getElementById("inputBox").style.display="none";
+      document.getElementById("gameArea").classList.remove("hidden");
+
+      generateCards();
+    }
+
+    function generateCards(){
+      cards=[];
+      suits.forEach(s=>{
+        ranks.forEach(r=>{
+          cards.push(r+s);
+        });
+      });
+      cards = shuffle(cards);
+
+      let area=document.getElementById("gameArea");
+      area.innerHTML="";
+      cards.forEach(code=>{
+        let div=document.createElement("div");
+        div.className="card";
+        div.innerHTML=`
+          <div class="inner" onclick="flipCard(this,'${code}')">
+            <div class="back"><img src="back.png" alt="Back"></div>
+            <div class="front"><img src="${mapping[code]}" alt="${code}"></div>
+          </div>
+        `;
+        area.appendChild(div);
+      });
+    }
+
+    function flipCard(el,code){
+      if(lock) return;
+      if(el.parentElement.classList.contains("flipped")) return;
+
+      el.parentElement.classList.add("flipped");
+      flipped++;
+      openedCards.push(code);
+
+      if(flipped >= 2){
+        lock = true;
+        setTimeout(()=> lockGame(), 1000);
+      }
+    }
+
+    function lockGame(){
+      const mobile = document.getElementById("mobile").value;
+      const expiry = Date.now() + 7*24*60*60*1000; // 7 days
+      localStorage.setItem("lock_"+mobile, JSON.stringify({expiry: expiry}));
+
+      // Save history
+      let history = JSON.parse(localStorage.getItem("history") || "[]");
+      history.push({mobile: mobile, cards: openedCards.join(", ")});
+      localStorage.setItem("history", JSON.stringify(history));
+
+      showTimer(expiry);
+    }
+
+    function showTimer(expiry){
+      const timerDiv = document.getElementById("timer");
+      timerDiv.classList.remove("hidden");
+      const interval = setInterval(()=>{
+        const now = Date.now();
+        const diff = expiry - now;
+        if(diff <= 0){
+          timerDiv.innerHTML = "Unlocked!";
+          clearInterval(interval);
+          return;
+        }
+        const days = Math.floor(diff/(1000*60*60*24));
+        const hours = Math.floor((diff%(1000*60*60*24))/(1000*60*60));
+        const minutes = Math.floor((diff%(1000*60*60))/(1000*60));
+        const seconds = Math.floor((diff%(1000*60))/1000);
+        timerDiv.innerHTML = `Locked for: ${days}d ${hours}h ${minutes}m ${seconds}s`;
+      },1000);
+    }
+
+    function adminLogin(){
+      const pass = prompt("Enter Admin Password:");
+      if(pass === "vipin@2025"){
+        document.getElementById("historySection").classList.remove("hidden");
+        loadHistory();
+      } else {
+        alert("Wrong password!");
+      }
+    }
+
+    function loadHistory(){
+      const history = JSON.parse(localStorage.getItem("history") || "[]");
+      const table = document.getElementById("historyTable");
+      table.innerHTML = "<tr><th>Mobile Number</th><th>Cards Opened</th></tr>";
+      history.forEach(h=>{
+        const row = document.createElement("tr");
+        row.innerHTML = `<td>${h.mobile}</td><td>${h.cards}</td>`;
+        table.appendChild(row);
+      });
+    }
+
+    function deleteHistory(){
+      const pass = prompt("Enter Delete History Password:");
+      if(pass === "vipinvidhyanshi@251802"){
+        localStorage.removeItem("history");
+        loadHistory();
+        alert("History deleted!");
+      } else {
+        alert("Wrong password!");
+      }
+    }
+  </script>
+</body>
+</html>
